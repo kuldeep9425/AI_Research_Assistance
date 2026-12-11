@@ -23,6 +23,7 @@ frontend/
   src/                 React application and components
   package.json         Frontend scripts and dependencies
   vite.config.js       Vite configuration
+docker-compose.yml     Production-style local deployment
 ```
 
 ## Run locally
@@ -59,7 +60,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. By default, the frontend connects to `http://localhost:8000`. To use a different backend URL, set `VITE_API_URL` in `frontend/.env.local` (for example, `VITE_API_URL=https://your-api.example.com`).
+Open `http://localhost:5173`. Vite proxies API and event-stream requests to `http://localhost:8000`. To use a different backend URL, set `VITE_API_URL` in `frontend/.env.local` (for example, `VITE_API_URL=https://your-api.example.com`).
 
 ## Environment variables
 
@@ -71,12 +72,18 @@ Open `http://localhost:5173`. By default, the frontend connects to `http://local
 
 Keep real credentials in local environment files or deployment settings. Do not commit them.
 
-## Deployment
+## Deployment with Docker Compose
 
-The frontend and backend can be deployed as separate services. Build the frontend with `npm run build` from `frontend` and serve its `dist` directory. Run the backend from `backend` with:
+Docker Compose builds the React app into an Nginx image and runs the FastAPI app as a separate service. Nginx serves the frontend and proxies API requests and SSE streams to the backend on the same origin.
 
 ```bash
-uvicorn main:app --host 0.0.0.0 --port $PORT
+cp .env.example .env
+# Optional: edit .env and set OPENROUTER_API_KEY for live model responses.
+docker compose up --build -d
 ```
 
-Configure `VITE_API_URL` to the deployed backend URL and `ALLOWED_ORIGINS` to the deployed frontend origin. Add `OPENROUTER_API_KEY` to the backend environment only if live model responses are needed. The backend exposes `GET /health` for health checks.
+Visit `http://localhost:8080`. Both services have health checks, and `/health` is also available through the frontend proxy. To use another host port, set `APP_PORT` in `.env`. Keep `.env` private; it is ignored by Git. The backend runs without a key in demo mode.
+
+For a direct backend deployment, start one Uvicorn worker with `uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}`. Set `ALLOWED_ORIGINS` to the exact browser origin(s), and set the frontend build variable `VITE_API_URL` to the backend base URL. The backend keeps active SSE job queues in process memory, so use one backend instance and one worker unless job state is moved to shared storage.
+
+For HTTPS on a public host, put the Compose app behind a TLS-enabled reverse proxy or load balancer. Do not expose the backend container directly to the public internet when using the bundled same-origin frontend proxy.
